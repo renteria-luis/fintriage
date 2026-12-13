@@ -17,18 +17,20 @@ fintriage/
 ├── tests/            # pytest tests, one module per source module
 ├── dbt/              # dbt staging and marts (Phase 1)
 ├── infra/
-│   ├── demo/         # Terraform: always-on public demo (never destroyed)
-│   └── platform/     # Terraform: EKS and the rest (destroyed after each session)
+│   ├── core/         # Terraform: always on (data bucket, budgets, queues, public demo); never destroyed
+│   └── platform/     # Terraform: VPC, EKS, RDS; destroyed after each session
 ├── deploy/           # kind config and Helm charts (Phase 4)
 ├── docs/
 │   ├── roadmap.md
 │   └── adr/          # architecture decision records
 ├── pyproject.toml    # package metadata, dependencies, ruff and pytest config
-└── environment.yml   # conda environment (Python 3.12)
+├── uv.lock           # exact version of every dependency, managed by uv
+└── .python-version   # Python 3.12, read by uv
 ```
 
 - Python code uses the `src/` layout: tests import the installed package, not files that happen to sit in the working folder.
-- The two Terraform folders have separate state, so destroying the platform never touches the demo.
+- The two Terraform folders have separate state, so destroying the platform never touches the core stack.
+- Dependencies are managed with uv. `uv.lock` pins the exact version of every package, so `uv sync` rebuilds the same environment on any machine and in CI. (Changed on 2026-12-13: the first version used conda, which has no lockfile in this setup.)
 
 ## Alternatives
 
