@@ -1,0 +1,23 @@
+# Private files: never commit
+*.local.md
+.env
+
+# Python
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+build/
+dist/
+
+# Data and model artifacts (they live in S3 or are rebuilt by one command)
+data/
+mlruns/
+*.ckpt
+*.safetensors
+
+# Terraform (state can contain secrets; it lives in a remote backend)
+.terraform/
+*.tfstate
+*.tfstate.*

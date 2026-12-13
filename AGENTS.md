@@ -1,0 +1,56 @@
+# FinTriage: rules for coding agents
+
+FinTriage is a portfolio project: a complete, measured, production-style AI system that triages financial complaints.
+
+- What the system does: `README.md`.
+- Phases, schedule and done criteria: `docs/roadmap.md`.
+- Private rules for working with Luis, the project owner: `AGENTS.local.md` (not in the repo). If it exists, read it too. Where the two files conflict, `AGENTS.local.md` wins.
+- Work one phase at a time. Do not start a phase before the previous one is done, unless Luis agrees.
+
+## 1. Data rules
+
+- Use only public data from the CFPB narratives archive (link in `README.md`). Never use non-public data.
+- Inspect the files and confirm the real columns before writing loaders.
+- Narratives are unverified allegations. Never publish company rankings or judgments as facts, including on the stats page and in the demo.
+- No new data collection, and no personal data beyond what the CFPB already redacted.
+
+## 2. Budget rules (hard limits)
+
+- Out-of-pocket cost: US$5/month maximum. Target under US$1/month for the always-on demo.
+- The AWS account runs on limited credits (details in `AGENTS.local.md`).
+- Region: us-east-1 only. If a Bedrock model fails on the Free plan (for example, because it needs cross-Region inference), pick another model.
+- Hourly-billed resources (EKS, EC2, RDS, load balancers) exist only during sessions.
+- No NAT Gateway. Do not "stop" RDS to save money (AWS restarts it after 7 days): destroy it with a final snapshot.
+- Always-on parts use only Lambda, S3, CloudFront and DynamoDB, plus one private ECR repository if the Lambda model ships as a container image (Lambda cannot pull images from ECR Public). EKS images go to ECR Public or GitHub Container Registry.
+- Two Terraform stacks with separate state: `infra/demo` (always on) and `infra/platform` (EKS and the rest, destroyed after each session). Destroying the platform must never touch the demo.
+- No Amazon MSK (too expensive, and not available on the Free plan): Kafka runs inside Kubernetes.
+- Never create an AWS Organization or Control Tower: it upgrades the account to Paid and the credits expire immediately.
+- Guardrails: AWS Budgets alerts at US$1, US$3 and US$5; a budget action that removes the demo's Bedrock permission at US$4; Lambda reserved concurrency; a daily call cap stored in DynamoDB; CloudWatch log retention of 7 days. All of them exist before any Bedrock call goes public.
+- Bedrock: small low-cost models; batch mode for evals; expensive models only on 500 samples or fewer.
+- Before creating anything billable, state the expected cost and wait for Luis's OK.
+
+## 3. Engineering rules
+
+- Write all code, comments, docs and commit messages in English.
+- Python 3.12 in a conda environment; ruff; type hints; single quotes; small functions (prefer functions over classes unless a class clearly helps).
+- Every module gets pytest tests. Keep CI green.
+- In Terraform files, add short comments that explain why each resource exists.
+- Record important decisions as ADRs in `docs/adr/` (context, decision, alternatives, consequences).
+- Never commit secrets: use `.env` (gitignored) and secret scanning in pre-commit.
+- Ask before deleting data or doing anything hard to undo.
+- Keep the UI minimal and functional. No visual polish.
+- Check GPU memory with `nvidia-smi` before choosing model sizes; if it is not enough, use smaller models or free Kaggle/Colab GPUs.
+- At the end of each phase, update `README.md` (status and results).
+
+## 4. Git workflow
+
+- Every change goes through a short-lived branch and a pull request into `main`. CI must pass before merging. Never push directly to `main`.
+- Squash merge: each pull request becomes one commit on `main`.
+- Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `ci:`, `build:`, `chore:`): one short subject line in the imperative, 72 characters at most, no body.
+- Pull request titles use the same format. Pull request descriptions: 1-3 short bullets.
+
+## 5. Out of scope
+
+- Not a commercial product.
+- No company rankings or judgments.
+- No UI polish.
