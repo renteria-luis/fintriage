@@ -25,7 +25,7 @@ FinTriage is a portfolio project: a complete, measured, production-style AI syst
 - Two Terraform stacks with separate state: `infra/demo` (always on) and `infra/platform` (EKS and the rest, destroyed after each session). Destroying the platform must never touch the demo.
 - No Amazon MSK (too expensive, and not available on the Free plan): Kafka runs inside Kubernetes.
 - Never create an AWS Organization or Control Tower: it upgrades the account to Paid and the credits expire immediately.
-- Guardrails: AWS Budgets alerts at US$1, US$3 and US$5; a budget action that removes the demo's Bedrock permission at US$4; Lambda reserved concurrency; a daily call cap stored in DynamoDB; CloudWatch log retention of 7 days. All of them exist before any Bedrock call goes public.
+- Guardrails: a US$3 monthly cost budget with credits excluded and alerts at US$1, US$2 and US$3; a budget action that removes the demo's Bedrock permission at US$4, filtered to Bedrock costs so credit-paid EKS sessions do not trigger it; Lambda reserved concurrency; a daily call cap stored in DynamoDB; CloudWatch log retention of 7 days. All of them exist before any Bedrock call goes public.
 - Bedrock: small low-cost models; batch mode for evals; expensive models only on 500 samples or fewer.
 - Before creating anything billable, state the expected cost and wait for Luis's OK.
 
