@@ -16,7 +16,7 @@ jobs:
       SKIP: gitleaks
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
       # --locked fails if uv.lock is out of date, so CI uses exactly the committed versions
