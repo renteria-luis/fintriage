@@ -9,10 +9,17 @@ description = 'AI triage for financial customer complaints'
 readme = 'README.md'
 license = 'MIT'
 requires-python = '>=3.12,<3.13'
-dependencies = []
+dependencies = [
+    'duckdb>=2.0.1',
+]
 
 [dependency-groups]
 dev = ['pre-commit>=4', 'pytest>=8', 'ruff==0.17.7']
+notebooks = [
+    'jupyter>=1.1.1',
+    'matplotlib>=3.11.2',
+    'pandas>=3.1.2',
+]
 
 [tool.setuptools.packages.find]
 where = ['src']
