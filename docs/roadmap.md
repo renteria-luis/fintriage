@@ -45,14 +45,14 @@ Targets are set after the Phase 2 baseline.
 ## Planned stack
 
 - **ML:** PyTorch, Hugging Face, scikit-learn, LoRA, ONNX Runtime, Ollama, Amazon Bedrock, MLflow
-- **Data:** PostgreSQL + pgvector, dbt, Pydantic
+- **Data:** PostgreSQL + pgvector, dbt, Pydantic, DuckDB + Parquet (analysis), Jupyter
 - **Apps and agents:** FastAPI, LangGraph, MCP
-- **Infrastructure:** Docker, Kubernetes (kind, EKS), Helm, Terraform, AWS (Lambda, S3, CloudFront, DynamoDB, SQS, RDS), Azure Container Apps, GitHub Actions with OIDC
+- **Infrastructure:** Docker, Kubernetes (kind, EKS), Helm, Terraform, AWS (Lambda, S3, CloudFront, DynamoDB, SQS, RDS), GitHub Actions with OIDC
 - **Observability:** Prometheus, Grafana, Langfuse / OpenTelemetry, k6 / Locust
 
 ## Data
 
-Complaint narratives come from the public [CFPB Consumer Complaint Database narratives archive](https://www.consumerfinance.gov/foia-requests/foia-electronic-reading-room/cfpb-consumer-complaint-database-narratives-archive/), covering complaints from Dec 2011 to Aug 2026; narratives exist only from Mar 2015 to Jul 2026 (inspection results in `docs/data-inspection.md`). The CFPB stopped publishing new narratives in Aug 2026, so FinTriage simulates a live stream by replaying archived complaints in date order.
+Complaint narratives come from the public [CFPB Consumer Complaint Database narratives archive](https://www.consumerfinance.gov/foia-requests/foia-electronic-reading-room/cfpb-consumer-complaint-database-narratives-archive/), covering complaints from Dec 2011 to Aug 2026; narratives exist only from Mar 2015 to Jul 2026 (inspection results in `docs/data-inspection.md` and `notebooks/01_data_inspection.ipynb`). The CFPB stopped publishing new narratives in Aug 2026, so FinTriage simulates a live stream by replaying archived complaints in date order.
 
 Narratives are unverified allegations by consumers. FinTriage routes tickets; it does not rank or judge companies. This project is not affiliated with the CFPB.
 
@@ -82,17 +82,19 @@ Narratives are unverified allegations by consumers. FinTriage routes tickets; it
 ## Phase 1: Data (2 weeks)
 
 - Source: CFPB narratives archive. It covers complaints received from Dec 1, 2011 to Aug 14, 2026, in ZIP files split by period.
-- Inspect the files and confirm the real columns (done: `docs/data-inspection.md`; the company response column exists).
-- Build: download the archive to S3 (compressed raw files) and to a local PostgreSQL in Docker; clean, dedupe and validate with Pydantic, saving rejected rows with reason codes; dbt staging and marts with tests.
-- Label normalization in dbt: product, issue and company response names changed over the years (for example, in 2017). Map them to one taxonomy, or keep only a period with stable labels. Record the choice in an ADR.
-- Stats page: counts by product, issue and month (no company rankings), published as a static page on S3 + CloudFront. This is the first public link. Its Terraform goes in the `infra/core` stack.
-- Done when: one command rebuilds the database from scratch, all dbt tests pass, and the stats page URL is live.
+- Inspect the files and confirm the real columns (done: `notebooks/01_data_inspection.ipynb`, summary in `docs/data-inspection.md`; the company response column exists).
+- Local data (done): `make data` downloads the 21 ZIPs and converts them once to Parquet; notebooks query the Parquet files with DuckDB.
+- Build: upload the raw ZIPs to S3 and load a local PostgreSQL in Docker; clean, dedupe and validate with Pydantic, saving rejected rows with reason codes; dbt staging and marts with tests.
+- Labels: product and issue names changed on Apr 21-24, 2017 and Aug 17-25, 2023. v1 keeps only the stable period, from Aug 26, 2023. Mapping older names to the current ones is a Phase 2 experiment.
+- Stats page: version 1 of the "Data" tab (Phase 2.5): 2-3 static charts from notebook 01, no filters, made by the same script, published on S3 + CloudFront (no company rankings). This is the first public link. Its Terraform goes in the `infra/core` stack.
+- Done when: one command rebuilds the database from scratch, all dbt tests pass, `make notebooks` runs notebook 01, and the stats page URL is live.
 
 ## Phase 2: Model lab (3 weeks)
 
 - Split by date: train on older complaints and evaluate on the most recent ones. This is more realistic than a random split, because the model always predicts the future.
+- Open question from Phase 1: the product mix changes in 2026 (credit reporting narratives drop from 913 K in 2025 to 5 K). Decide whether the eval set comes from 2026, late 2025 or both, and report metrics per period.
 - Eval set: 2,000 held-out complaints from the most recent period, plus 200 that Luis reviews by hand. On the 200, Luis also labels urgency (with a written rubric) and the key fields, because the data has no labels for them.
-- Targets: product and issue; company response. The company name is never a model input: in the real use case one company triages its own tickets, and the model must not learn per-company behavior.
+- Targets: product and issue; company response. Training data uses the stable label period (since Aug 26, 2023), with exact duplicate narratives removed before the split. Experiment: map older label names to the current ones; adopt it (and write the ADR) only if more years of training data improve macro-F1. The company name is never a model input: in the real use case one company triages its own tickets, and the model must not learn per-company behavior.
 - Models: TF-IDF + logistic regression baseline; 3-4 local LLMs with Ollama (Llama, Qwen, Gemma and Mistral families); 2 low-cost Bedrock models in batch mode (if possible, one model family both locally and on Bedrock); full fine-tune (all layers) of a BERT-style encoder with PyTorch + Hugging Face; LoRA on a small LLM that outputs the full JSON. Track every run in MLflow.
 - Extraction: share of answers with valid JSON, and accuracy per field (amount, account type, year) on the 200.
 - Calibration: ECE and Brier score for every model; temperature scaling fitted on a separate calibration slice, never on the eval set. LLMs give no reliable probability, so their confidence is the agreement rate across several sampled answers.
@@ -104,6 +106,7 @@ Narratives are unverified allegations by consumers. FinTriage routes tickets; it
 - Build (Terraform, `infra/core` stack): export the fine-tuned encoder to ONNX with INT8 weights and measure the accuracy lost in the conversion. AWS Lambda runs it on CPU, as a zip package if it fits in 250 MB, otherwise as a container image in private ECR.
 - The LoRA LLM is too heavy for Lambda: its answers, and the local-model answers, are precomputed for sample tickets. One low-cost Bedrock model answers live, with a daily cap. A model selector shows each model's answer to the same ticket.
 - All budget guardrails in `AGENTS.md` exist before the Bedrock call goes public.
+- "Data" tab, built after the live demo works: 4-6 static, precomputed charts (for example: share of complaints with a narrative by year, product renames, duplicate narratives, company response outcomes, product mix 2025 vs 2026), each with one line of explanation and a link to its notebook section; small summary tables (counts by year and product) as small JSON or Parquet files on S3, with 1-2 filters (year, product) in the browser. A script that reuses `src/fintriage/data/queries.py` generates everything, never by hand, so the numbers match the notebooks. Cost: US$0 extra (static files on S3 + CloudFront). Out of scope: live queries over the 17.5 M rows and company rankings.
 - Done when: the public demo URL classifies a pasted ticket, and its expected cost is under US$1/month.
 
 ## Phase 3: API, agent, RAG, MCP (3 weeks)
@@ -126,6 +129,7 @@ Narratives are unverified allegations by consumers. FinTriage routes tickets; it
 ## Phase 5: AWS platform (2 weeks, target before Mar 22, 2027)
 
 - Build (Terraform, `infra/platform` stack, separate state from `infra/core`): VPC (no NAT Gateway), EKS, RDS PostgreSQL + pgvector, least-privilege IAM (including the worker's permission to read the SQS queue) and SSM Parameter Store or Secrets Manager; GitHub Actions CI/CD with OIDC (no stored AWS keys) for both stacks; a nightly workflow that destroys the platform stack if it is still up.
+- EKS runs only in on-demand sessions: the deploy workflow is started by hand once the cluster exists. At least one session is recorded for the portfolio.
 - Done when: `terraform apply` and deploy work from CI, and `terraform destroy` on the platform stack leaves the core stack untouched and the demo live.
 
 ## Phase 6: Observability (2 weeks)
@@ -135,7 +139,7 @@ Narratives are unverified allegations by consumers. FinTriage routes tickets; it
 
 ## Phase 7: Wrap-up (1 week)
 
-- Build: the same classifier on Azure Container Apps with Terraform (Azure for Students credits); a 3-minute demo video; an article with the lab results.
+- Build: a 3-minute demo video; an article with the lab results.
 - Done when: video and article are published.
 
 ## The project is done when

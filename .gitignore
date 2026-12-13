@@ -12,7 +12,7 @@ build/
 dist/
 
 # Data and model artifacts (they live in S3 or are rebuilt by one command)
-data/
+/data/
 mlruns/
 *.ckpt
 *.safetensors

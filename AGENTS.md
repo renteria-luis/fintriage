@@ -42,6 +42,10 @@ FinTriage is a portfolio project: a complete, measured, production-style AI syst
 - Keep the UI minimal and functional. No visual polish.
 - Check GPU memory with `nvidia-smi` before choosing model sizes; if it is not enough, use smaller models or free Kaggle/Colab GPUs.
 - At the end of each phase, update `README.md` (status and results).
+- Every number in `README.md`, `docs/` or the public page comes from a notebook cell or a script output that anyone can rerun. Never from unsaved terminal commands.
+- Notebooks (`notebooks/NN_short_name.ipynb`) explore data and show results; they never train models (training runs are scripts in `src/` that log to MLflow). Format and rules: `notebooks/README.md`.
+- Heavy queries on the full dataset use DuckDB over the Parquet files in `data/processed/`; pandas only holds small results.
+- A notebook is done only when `make notebooks` runs it top to bottom. Commit it with its outputs.
 
 ## 4. Evaluation and safety rules
 
