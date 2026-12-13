@@ -2,7 +2,7 @@
 
 AI triage for financial customer complaints. FinTriage reads each complaint, routes it to the right team, extracts key fields, flags urgency and drafts a suggested reply for the support agent. A built-in model lab compares local LLMs, API LLMs and fine-tuned models on the same task: accuracy, latency and cost per 1,000 tickets.
 
-**Live demo:** coming soon · **Status:** Phase 0 (setup) · **Roadmap:** [docs/roadmap.md](docs/roadmap.md)
+**Live demo:** coming soon · **Status:** Phase 1 (data) · **Roadmap:** [docs/roadmap.md](docs/roadmap.md)
 
 ## The problem
 
