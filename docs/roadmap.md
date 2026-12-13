@@ -11,8 +11,8 @@ Every company with customers receives complaints. Someone has to read each one, 
 For each complaint, FinTriage will:
 
 1. Predict the product and the issue, which decide the team it goes to.
-2. Predict the likely outcome: how the company is likely to close the complaint (for example, "closed with explanation" or "closed with monetary relief"), if the archive includes that column.
-3. Extract key fields as JSON (amount, dates, account type).
+2. Predict the likely outcome: how the company is likely to close the complaint (for example, "closed with explanation" or "closed with monetary relief").
+3. Extract key fields as JSON (amount, account type, and the year when the date is not fully redacted).
 4. Score urgency and detect personal data. Tickets with personal data are processed only by local models.
 5. Retrieve similar past complaints and draft a suggested reply for the support agent, with those cases shown as evidence (RAG). The draft is an extra, not the main output.
 6. Send low-confidence cases to a human review queue. Reviewer corrections become new training data.
@@ -52,7 +52,7 @@ Targets are set after the Phase 2 baseline.
 
 ## Data
 
-Complaint narratives come from the public [CFPB Consumer Complaint Database narratives archive](https://www.consumerfinance.gov/foia-requests/foia-electronic-reading-room/cfpb-consumer-complaint-database-narratives-archive/), covering Dec 2011 to Aug 2026. The CFPB stopped publishing new narratives in Aug 2026, so FinTriage simulates a live stream by replaying archived complaints in date order.
+Complaint narratives come from the public [CFPB Consumer Complaint Database narratives archive](https://www.consumerfinance.gov/foia-requests/foia-electronic-reading-room/cfpb-consumer-complaint-database-narratives-archive/), covering complaints from Dec 2011 to Aug 2026; narratives exist only from Mar 2015 to Jul 2026 (inspection results in `docs/data-inspection.md`). The CFPB stopped publishing new narratives in Aug 2026, so FinTriage simulates a live stream by replaying archived complaints in date order.
 
 Narratives are unverified allegations by consumers. FinTriage routes tickets; it does not rank or judge companies. This project is not affiliated with the CFPB.
 
@@ -82,7 +82,7 @@ Narratives are unverified allegations by consumers. FinTriage routes tickets; it
 ## Phase 1: Data (2 weeks)
 
 - Source: CFPB narratives archive. It covers complaints received from Dec 1, 2011 to Aug 14, 2026, in ZIP files split by period.
-- First, inspect the files and confirm the real columns, including whether the archive has the company response (how the company closed each complaint).
+- Inspect the files and confirm the real columns (done: `docs/data-inspection.md`; the company response column exists).
 - Build: download the archive to S3 (compressed raw files) and to a local PostgreSQL in Docker; clean, dedupe and validate with Pydantic, saving rejected rows with reason codes; dbt staging and marts with tests.
 - Label normalization in dbt: product, issue and company response names changed over the years (for example, in 2017). Map them to one taxonomy, or keep only a period with stable labels. Record the choice in an ADR.
 - Stats page: counts by product, issue and month (no company rankings), published as a static page on S3 + CloudFront. This is the first public link. Its Terraform goes in the `infra/core` stack.
@@ -92,9 +92,9 @@ Narratives are unverified allegations by consumers. FinTriage routes tickets; it
 
 - Split by date: train on older complaints and evaluate on the most recent ones. This is more realistic than a random split, because the model always predicts the future.
 - Eval set: 2,000 held-out complaints from the most recent period, plus 200 that Luis reviews by hand. On the 200, Luis also labels urgency (with a written rubric) and the key fields, because the data has no labels for them.
-- Targets: product and issue; company response (if available). The company name is never a model input: in the real use case one company triages its own tickets, and the model must not learn per-company behavior.
+- Targets: product and issue; company response. The company name is never a model input: in the real use case one company triages its own tickets, and the model must not learn per-company behavior.
 - Models: TF-IDF + logistic regression baseline; 3-4 local LLMs with Ollama (Llama, Qwen, Gemma and Mistral families); 2 low-cost Bedrock models in batch mode (if possible, one model family both locally and on Bedrock); full fine-tune (all layers) of a BERT-style encoder with PyTorch + Hugging Face; LoRA on a small LLM that outputs the full JSON. Track every run in MLflow.
-- Extraction: share of answers with valid JSON, and accuracy per field (amount, dates, account type) on the 200.
+- Extraction: share of answers with valid JSON, and accuracy per field (amount, account type, year) on the 200.
 - Calibration: ECE and Brier score for every model; temperature scaling fitted on a separate calibration slice, never on the eval set. LLMs give no reliable probability, so their confidence is the agreement rate across several sampled answers.
 - Reproducibility: pin exact model versions (Ollama tag and digest, Hugging Face commit, versioned Bedrock model ID) and random seeds; every run that calls a paid API takes `--max-budget-usd` and aborts before going over it; a golden dataset of 50-100 fixed cases.
 - Done when: a public report shows a comparison table (macro-F1, ECE, p50/p95 latency, cost per 1,000 tickets, memory), extraction and urgency results on the 200, error analysis and a model card, and one command reproduces the results.
